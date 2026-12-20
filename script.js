@@ -15,6 +15,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const lightboxController = initLightbox();
   initEventAlbums(lightboxController);
   initUpcomingPosters(lightboxController);
+  initLiveUpcomingEvents();
   initCapabilitiesSwipeDots();
   initInquiryForm();
 });
@@ -243,29 +244,190 @@ function initEventAlbums(lightboxController) {
 }
 
 /* --------------------------------------------------------------------------
-   Upcoming Race Poster Lightbox Triggers
+   Upcoming Race Poster Lightbox Triggers (Delegated for Live + Fallback)
    -------------------------------------------------------------------------- */
 function initUpcomingPosters(lightboxController) {
   if (!lightboxController) return;
-  const triggers = Array.from(document.querySelectorAll("[data-poster-trigger]"));
-  triggers.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const src = btn.dataset.posterSrc;
-      const title = btn.dataset.posterTitle || "Upcoming Race Poster";
-      const meta = btn.dataset.posterMeta || "";
-      if (!src) return;
-      lightboxController.open(
-        {
-          title,
-          location: meta,
-          year: "",
-          photos: [{ src }],
-        },
-        0,
-        btn
-      );
-    });
+  const section = document.getElementById("upcoming");
+  if (!section) return;
+
+  section.addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-poster-trigger]");
+    if (!btn || !section.contains(btn)) return;
+    const src = btn.dataset.posterSrc;
+    const title = btn.dataset.posterTitle || "Upcoming Race Poster";
+    const meta = btn.dataset.posterMeta || "";
+    if (!src) return;
+    lightboxController.open(
+      {
+        title,
+        location: meta,
+        year: "",
+        photos: [{ src }],
+      },
+      0,
+      btn
+    );
   });
+}
+
+/* --------------------------------------------------------------------------
+   Live QuickBib Upcoming Events Sync (with Static HTML Fallback)
+   -------------------------------------------------------------------------- */
+function isSafeExternalUrl(raw) {
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function buildSeasonBadgeText(events) {
+  const years = Array.from(
+    new Set(
+      events
+        .map((ev) => Number(ev.year))
+        .filter((yr) => Number.isFinite(yr) && yr >= 2020 && yr <= 2100)
+    )
+  ).sort((a, b) => a - b);
+
+  if (years.length === 1) return `${years[0]} Season`;
+  if (years.length > 1) return `${years[0]}\u2013${years[years.length - 1]} Season`;
+  return "Live on QuickBib";
+}
+
+function buildUpcomingCard(ev) {
+  const posterUrl = isSafeExternalUrl(ev.posterUrl) ? ev.posterUrl : "";
+  if (!posterUrl) return null;
+
+  const regUrl = isSafeExternalUrl(ev.registrationUrl) ? ev.registrationUrl : "https://quickbib.fit";
+  const titleText = String(ev.title || "Upcoming Race");
+  const dateLabel = String(ev.dateLabel || "Upcoming");
+  const locationText = String(ev.location || "Philippines");
+  const metaText = `${dateLabel} \u00b7 ${locationText}`;
+
+  const article = document.createElement("article");
+  article.className = "upcoming-card";
+
+  // Poster trigger button
+  const posterBtn = document.createElement("button");
+  posterBtn.type = "button";
+  posterBtn.className = "upcoming-poster-btn";
+  posterBtn.setAttribute("data-poster-trigger", "");
+  posterBtn.dataset.posterSrc = posterUrl;
+  posterBtn.dataset.posterTitle = titleText;
+  posterBtn.dataset.posterMeta = metaText;
+  posterBtn.setAttribute("aria-label", `View full poster for ${titleText}`);
+
+  const img = document.createElement("img");
+  img.src = posterUrl;
+  img.alt = `Official poster for ${titleText}${dateLabel !== "Upcoming" ? ` on ${dateLabel}` : ""}`;
+  img.loading = "lazy";
+  img.decoding = "async";
+
+  const datePill = document.createElement("span");
+  datePill.className = "upcoming-date-pill";
+  datePill.textContent = dateLabel;
+
+  posterBtn.append(img, datePill);
+
+  // Body
+  const body = document.createElement("div");
+  body.className = "upcoming-body";
+
+  const titleEl = document.createElement("h3");
+  titleEl.className = "upcoming-title";
+  titleEl.textContent = titleText;
+
+  const locEl = document.createElement("p");
+  locEl.className = "event-location";
+  locEl.innerHTML = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true"><path d="M8 14s5-4.4 5-8a5 5 0 1 0-10 0c0 3.6 5 8 5 8Z" stroke="currentColor" stroke-width="1.4"/><circle cx="8" cy="6" r="1.7" fill="currentColor"/></svg>`;
+  locEl.append(document.createTextNode(locationText));
+
+  const tagsEl = document.createElement("div");
+  tagsEl.className = "event-tags";
+  const cats = Array.isArray(ev.categories) ? ev.categories : [];
+  cats.forEach((catText) => {
+    const tag = document.createElement("span");
+    tag.className = "tag-pill";
+    tag.textContent = String(catText);
+    tagsEl.appendChild(tag);
+  });
+
+  const actions = document.createElement("div");
+  actions.className = "upcoming-actions";
+
+  const regLink = document.createElement("a");
+  regLink.className = "btn btn-accent";
+  regLink.href = regUrl;
+  regLink.target = "_blank";
+  regLink.rel = "noopener noreferrer";
+  regLink.textContent = "Register on QuickBib";
+  regLink.insertAdjacentHTML(
+    "beforeend",
+    ` <svg class="icon-inline" viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true"><path d="M4.5 11.5L11.5 4.5M11.5 4.5H6M11.5 4.5V10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>`
+  );
+
+  const viewBtn = document.createElement("button");
+  viewBtn.type = "button";
+  viewBtn.className = "btn btn-outline";
+  viewBtn.setAttribute("data-poster-trigger", "");
+  viewBtn.dataset.posterSrc = posterUrl;
+  viewBtn.dataset.posterTitle = titleText;
+  viewBtn.dataset.posterMeta = metaText;
+  viewBtn.textContent = "View Poster";
+
+  actions.append(regLink, viewBtn);
+  body.append(titleEl, locEl);
+  if (tagsEl.childElementCount > 0) body.appendChild(tagsEl);
+  body.appendChild(actions);
+
+  article.append(posterBtn, body);
+  return article;
+}
+
+async function initLiveUpcomingEvents() {
+  if (window.location.protocol === "file:") return;
+  const grid = document.getElementById("upcoming-grid");
+  const badge = document.getElementById("upcoming-season-badge");
+  if (!grid) return;
+
+  try {
+    const res = await fetch("/api/upcoming-events", {
+      headers: { Accept: "application/json" },
+    });
+    if (!res.ok) return;
+
+    const contentType = res.headers.get("content-type") || "";
+    if (!contentType.includes("application/json")) return;
+
+    const data = await res.json();
+    if (!data || data.source !== "quickbib" || !Array.isArray(data.events) || data.events.length === 0) {
+      return;
+    }
+
+    const fragment = document.createDocumentFragment();
+    let count = 0;
+    data.events.forEach((ev) => {
+      const card = buildUpcomingCard(ev);
+      if (card) {
+        fragment.appendChild(card);
+        count += 1;
+      }
+    });
+
+    if (count === 0) return;
+
+    grid.innerHTML = "";
+    grid.appendChild(fragment);
+
+    if (badge) {
+      badge.textContent = buildSeasonBadgeText(data.events);
+    }
+  } catch {
+    // Keep static HTML fallback cards intact silently
+  }
 }
 
 /* --------------------------------------------------------------------------
